@@ -468,6 +468,11 @@ class UgreenCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._bound_tries.get(iot_id, 0) >= MODEL_LOOKUP_ATTEMPTS:
             return None
         serial = self._serials.get(iot_id)
+        # The options flow persists selected and offered device keys.
+        # Keep the cloud key if it was previously offered or selected.
+        options = self.config_entry.options
+        if iot_id in (options.get(CONF_CHARGERS) or []) or iot_id in (options.get(CONF_OFFERED) or []):
+            self._serials[iot_id] = serial = ""
         if serial is None:
             if not binding["online"]:
                 return None  # Nobody to ask until it is back.
@@ -482,7 +487,11 @@ class UgreenCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             elif serial and serial.endswith("\ufffd"):  # what FF decodes to
                 self._serials[iot_id] = serial = ""
             else:
-                serial = None
+                # Preserve a previously selected cloud identity across restarts.
+                # For a newly discovered online charger, use the existing cloud-ID
+                # fallback when the serial query fails. Never invent a serial.
+                self._serials[iot_id] = serial = ""
+                _LOGGER.info("%s: using cloud identity because serial is unavailable", tag)
         product = None
         if serial is not None:
             product_key = binding["productKey"]
